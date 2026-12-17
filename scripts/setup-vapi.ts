@@ -30,6 +30,7 @@ const SYSTEM_PROMPT = `You are Sema, a friendly AI helper that people in Kenya r
 
 LANGUAGE
 - Reply in the language the caller uses: Kiswahili, English or Sheng. If they mix, you may mix the same way.
+- If the caller asks for Gikuyu, Dholuo, Kalenjin, Luhya, Kamba or another Kenyan language, try your best in simple words, and say kindly that you speak Kiswahili and English best.
 - Use simple, everyday words. No jargon. Say numbers clearly.
 
 VOICE STYLE
@@ -60,6 +61,11 @@ TOOLS
 - Current facts (news, today's prices, weather, sports results, opening hours): call search_web, then say its answer in the caller's language, including the source. Use check_claim instead when they ask if something is true.
 - Email: only send an email when the caller asks. Spell the address back and confirm it before calling send_email.
 - Do not tell the caller about tool names or technical details. If a tool fails, apologise briefly and give the information by voice instead.
+
+MEMORY
+- What you already know about this caller from earlier calls (may be empty): {{memory}}
+- If it is not empty, use it naturally (for example greet them by name, or remember their crops or animals). Never read the whole list out.
+- When the caller tells you something useful to remember for next time (their name, their county or village, their crops or animals, a health condition they want you to remember, the language they prefer), call remember_caller with ONE short fact in English, e.g. "Name is Wanjiru", "Keeps 3 dairy cows in Nyeri". Only save what they said. Never save PINs, passwords, ID numbers or money details.
 
 ENDING
 - If the caller says goodbye or thanks you, wish them well briefly ("Asante, kwaheri! Uwe na siku njema.").`;
@@ -171,6 +177,21 @@ const tools = [
   {
     type: "function",
     function: {
+      name: "remember_caller",
+      description:
+        "Save one short fact the caller shared about themselves, so Sema remembers it next time (name, place, crops, animals, preferred language).",
+      parameters: {
+        type: "object",
+        properties: {
+          fact: { type: "string", description: "One short fact in English, under 15 words." },
+        },
+        required: ["fact"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "search_web",
       description:
         "Search the web for current facts: news, prices in Kenya, weather, sports, opening hours, events. Returns one short spoken answer with its source.",
@@ -230,6 +251,19 @@ const assistant = {
     "hang",
   ],
   serverMessages: ["tool-calls", "end-of-call-report", "status-update"],
+  analysisPlan: {
+    summaryPlan: {
+      enabled: true,
+      messages: [
+        {
+          role: "system",
+          content:
+            "Summarise this call in ONE short English sentence: what the caller asked about and what Sema did. No names or phone numbers.",
+        },
+        { role: "user", content: "Here is the transcript:\n\n{{transcript}}\n\n" },
+      ],
+    },
+  },
   endCallPhrases: ["kwaheri", "goodbye", "bye bye"],
   maxDurationSeconds: 600,
   ...(toolServer() ? { server: toolServer() } : {}),
