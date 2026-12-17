@@ -4,13 +4,22 @@ import { useEffect, useState } from "react";
 import { STRINGS, type Lang, type Strings } from "@/lib/i18n";
 import CallExperience from "./CallExperience";
 import Stories from "./Stories";
+import InstallButton from "./InstallButton";
 
 const LANGS: { id: Lang; label: string }[] = [
   { id: "sw", label: "Kiswahili" },
   { id: "en", label: "English" },
 ];
 
-export default function SemaApp({ phone, assistantId }: { phone?: string; assistantId?: string }) {
+export default function SemaApp({
+  phone,
+  whatsapp,
+  assistantId,
+}: {
+  phone?: string;
+  whatsapp?: string;
+  assistantId?: string;
+}) {
   const [lang, setLang] = useState<Lang>("sw");
   const t = STRINGS[lang];
 
@@ -54,10 +63,11 @@ export default function SemaApp({ phone, assistantId }: { phone?: string; assist
       </header>
 
       <main id="main" className="flex-1">
-        <Hero t={t} />
+        <Hero t={t} whatsapp={whatsapp} />
         <div className="mx-auto w-full max-w-6xl px-5 py-10 sm:py-14">
           <CallExperience t={t} lang={lang} phone={phone} assistantId={assistantId} />
         </div>
+        <HowItWorks t={t} />
         <Stories lang={lang} t={t} />
       </main>
 
@@ -76,7 +86,7 @@ export default function SemaApp({ phone, assistantId }: { phone?: string; assist
 }
 
 /** Dark sky, a rising sun, hills and acacia trees. The words sit in the dark part, for contrast. */
-function Hero({ t }: { t: Strings }) {
+function Hero({ t, whatsapp }: { t: Strings; whatsapp?: string }) {
   return (
     <section className="on-dark sunset relative overflow-hidden text-sand">
       <div className="relative z-10 mx-auto max-w-6xl px-5 pb-4 pt-10 sm:pb-6 sm:pt-16">
@@ -109,9 +119,58 @@ function Hero({ t }: { t: Strings }) {
         >
           {t.heroNote} <span aria-hidden>↓</span>
         </p>
+        <div className="rise mt-5 flex flex-wrap items-center gap-3" style={{ animationDelay: "0.6s" }}>
+          {whatsapp && <WhatsAppLink number={whatsapp} label={t.whatsapp} />}
+          <InstallButton label={t.install} done={t.installDone} />
+        </div>
+        {whatsapp && <p className="mt-2 max-w-xl text-base text-sand/80">{t.whatsappNote}</p>}
       </div>
       <Savanna />
       <div aria-hidden className="kitenge h-4" />
+    </section>
+  );
+}
+
+function WhatsAppLink({ number, label }: { number: string; label: string }) {
+  const digits = number.replace(/\D/g, "");
+  return (
+    <a
+      href={`https://wa.me/${digits}?text=${encodeURIComponent("Habari Sema!")}`}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#1f8f4e] px-5 text-base font-bold text-white hover:bg-[#187a41]"
+    >
+      <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2l-.4-.3z" />
+      </svg>
+      {label}
+    </a>
+  );
+}
+
+/** Three simple steps with big icons. */
+function HowItWorks({ t }: { t: Strings }) {
+  return (
+    <section aria-labelledby="how-title" className="border-t border-line bg-surface">
+      <div className="mx-auto max-w-6xl px-5 py-12">
+        <h2 id="how-title" className="font-hand text-4xl text-clay-ink">
+          {t.howTitle}
+        </h2>
+        <ol className="mt-6 grid gap-6 sm:grid-cols-3">
+          {t.howSteps.map((s, i) => (
+            <li key={s.title} className="flex gap-4">
+              <span aria-hidden className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gold-light text-4xl">
+                {s.icon}
+              </span>
+              <div>
+                <p className="text-sm font-bold text-muted">{i + 1}</p>
+                <h3 className="text-xl font-bold">{s.title}</h3>
+                <p className="mt-1 text-muted">{s.text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
     </section>
   );
 }

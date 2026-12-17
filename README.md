@@ -29,11 +29,15 @@ Sema lets them **just talk**. Voice is the most accessible interface there is.
 | 📋 | **Actions panel.** Shows every action Sema takes during the call, as it happens. | ✅ Live |
 | 🌐 | **Web search** (`search_web`). Current facts with a Kenya focus, answered in about 1 second. | ✅ Live |
 | 🇰🇪 | **Kiswahili / English toggle** for every label on the site. | ✅ Live |
-| ✅ | **Rumour check** (`check_claim`). Gives a verdict (TRUE, FALSE, UNPROVEN or SCAM), a reason, a confidence score and sources. | 🚧 In progress |
-| 📱 | **SMS steps** (`send_sms`). Sends the key steps by text after the call. | 🚧 In progress |
-| 🖼️ | **Picture guides** (`create_guide`). A simple page of steps with icons and a "Sikiliza" (Listen) button. | 🚧 In progress |
-| ⏰ | **Reminders** (`set_reminder`). An SMS reminder after a number of minutes you choose. | 🚧 In progress |
-| ✉️ | **Email** (`send_email`). Only when the caller asks, after Sema confirms the address. | 🚧 In progress |
+| ✅ | **Rumour check** (`check_claim`). Live search + Gemini judge: TRUE, FALSE, UNPROVEN or SCAM, with a reason, a confidence score and sources. | ✅ Live |
+| 🖼️ | **Picture guides** (`create_guide`). A page of steps with big icons and a "Sikiliza" (Listen) button. The whole guide lives in the link, so no database is needed. | ✅ Live |
+| 📱 | **SMS steps** (`send_sms`). Adds the guide link automatically. Sends through Africa's Talking or Twilio when set up; otherwise shows a preview. | ✅ Live (preview until SMS credit) |
+| ⏰ | **Reminders** (`set_reminder`). Web callers get a browser alert; phone and WhatsApp users get an SMS/WhatsApp message through QStash. | ✅ Live |
+| 🧠 | **Remembers you** (`remember_caller`). Name, place, crops, animals. Web: saved in your browser, with a "Forget me" button. Phone/WhatsApp: saved by number. | ✅ Live |
+| ✉️ | **Email** (`send_email`). Gmail, only when the caller asks, after Sema confirms the address. | ✅ Live (needs Gmail app password) |
+| 💬 | **WhatsApp chat** (`/api/whatsapp`). Text Sema in any language — Kiswahili, English, Sheng, Gikuyu, Dholuo… Same search, rumour check, reminders and memory. | ✅ Live (needs Meta setup) |
+| 📊 | **Admin dashboard** (`/admin`). Calls per day, tool use, recent calls, rumour checks and a setup checklist. | ✅ Live |
+| 📲 | **Install as an app**, share preview image, SEO. | ✅ Live |
 | ☎️ | **Phone number.** Call Sema from any phone, even a basic one. | 🚧 Planned |
 
 > **About SMS:** Twilio's free trial cannot send SMS to Kenyan numbers (Kenya needs a registered sender ID). For the demo, every SMS is shown on screen as a phone-style preview, and is marked "preview only".
@@ -160,6 +164,19 @@ npm run setup:vapi
 ```
 
 This creates the Sema assistant with all its tools, and saves `VAPI_ASSISTANT_ID` into `.env.local`. Run it again any time to update the assistant.
+
+**Free extras** (all optional — each feature switches on when its keys are added in Vercel):
+
+| Feature | What to add | Where |
+|---|---|---|
+| Rumour check | `GEMINI_API_KEY`, `TAVILY_API_KEY` | aistudio.google.com/apikey · app.tavily.com |
+| Saved memory, dashboard history | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Vercel → Storage → Upstash (free) |
+| SMS/WhatsApp reminders | `QSTASH_TOKEN` | console.upstash.com → QStash (free) |
+| Email | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | myaccount.google.com/apppasswords |
+| WhatsApp | `WHATSAPP_*` (4 values) + `NEXT_PUBLIC_SEMA_WHATSAPP` | developers.facebook.com → WhatsApp. Webhook URL: `<APP_URL>/api/whatsapp`, subscribe to **messages** |
+| Dashboard | `ADMIN_PASSWORD`, `VAPI_PRIVATE_KEY` | Open `<APP_URL>/admin` |
+
+After changing tools or the prompt, run `npm run setup:vapi` again so Vapi gets the new `remember_caller` tool and memory.
 
 **4. Start**
 

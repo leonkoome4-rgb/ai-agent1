@@ -7,6 +7,15 @@ import type { Lang, Strings } from "@/lib/i18n";
 import Transcript, { type Line } from "./Transcript";
 import ActionsPanel from "./ActionsPanel";
 import MicHelp from "./MicHelp";
+import {
+  addFact,
+  addReminder,
+  forgetAll,
+  getFacts,
+  getReminders,
+  removeReminder,
+  type WebReminder,
+} from "@/lib/browserMemory";
 
 // Real questions people ask, in the languages they use.
 const EXAMPLES = [
@@ -42,6 +51,42 @@ export default function CallExperience({
   const [partial, setPartial] = useState<Line | null>(null);
   const [actions, setActions] = useState<ActionItem[]>([]);
   const [problem, setProblem] = useState<Problem>(null);
+  const [facts, setFacts] = useState<string[]>([]);
+  const [reminders, setReminders] = useState<WebReminder[]>([]);
+  const [dueReminder, setDueReminder] = useState<WebReminder | null>(null);
+  const handled = useRef(new Set<string>());
+
+  // Load what this browser remembers.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reading localStorage after mount
+    setFacts(getFacts());
+    setReminders(getReminders());
+  }, []);
+
+  // Fire web reminders while the page is open.
+  useEffect(() => {
+    const timers = reminders.map((r) =>
+      window.setTimeout(() => {
+        removeReminder(r.id);
+        setReminders(getReminders());
+        setDueReminder(r);
+        try {
+          if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+            new Notification("⏰ Sema", { body: r.message });
+          }
+        } catch {
+          // Some phones only allow notifications from a service worker. The banner still shows.
+        }
+      }, Math.max(0, Date.parse(r.dueAt) - Date.now()))
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [reminders]);
+
+  const forget = useCallback(() => {
+    forgetAll();
+    setFacts([]);
+    setReminders([]);
+  }, []);
 
   const configured = Boolean(PUBLIC_KEY && assistantId);
   const inCall = status === "connecting" || status === "active";
@@ -51,6 +96,24 @@ export default function CallExperience({
     if (!PUBLIC_KEY) return;
     let cancelled = false;
     let vapi: Vapi | null = null;
+
+    // Save new memories and web reminders as Sema creates them.
+    const saveFinished = (updates: Partial<ActionItem>[]) => {
+      for (const a of updates) {
+        if (a.status !== "done" || !a.id || !a.result || handled.current.has(a.id)) continue;
+        handled.current.add(a.id);
+        if (a.name === "remember_caller" && a.result.summary) {
+          setFacts(addFact(a.result.summary));
+        }
+        if (a.name === "set_reminder" && !a.result.to && a.result.dueAt) {
+          addReminder({ id: a.id, message: String(a.result.message ?? ""), dueAt: a.result.dueAt });
+          setReminders(getReminders());
+          if (typeof Notification !== "undefined" && Notification.permission === "default") {
+            Notification.requestPermission().catch(() => {});
+          }
+        }
+      }
+    };
 
     import("@vapi-ai/web").then(({ default: VapiClass }) => {
       if (cancelled) return;
@@ -86,7 +149,10 @@ export default function CallExperience({
           return;
         }
         const updates = actionsFromMessage(msg);
-        if (updates.length) setActions((prev) => mergeActions(prev, updates));
+        if (updates.length) {
+          setActions((prev) => mergeActions(prev, updates));
+          saveFinished(updates);
+        }
       });
     });
 
@@ -121,7 +187,7 @@ export default function CallExperience({
     setActions([]);
     setStatus("connecting");
     try {
-      const call = await vapi.start(assistantId);
+      const call = await vapi.start(assistantId, { variableValues: { memory: getFacts().join("; ") } });
       if (!call) setStatus("idle");
     } catch (e) {
       setProblem(isPermissionError(e) ? "mic-blocked" : "failed");
@@ -217,10 +283,26 @@ export default function CallExperience({
             </button>
           )}
 
+          {dueReminder && (
+            <div role="alert" className="flex max-w-md items-start gap-3 rounded-lg border border-gold bg-gold-light px-4 py-3 text-lg">
+              <span aria-hidden>⏰</span>
+              <p className="flex-1">
+                <strong>{t.reminderDue}</strong> {dueReminder.message}
+              </p>
+              <button type="button" onClick={() => setDueReminder(null)} className="min-h-11 font-bold underline">
+                {t.close}
+              </button>
+            </div>
+          )}
+
           {!configured && <Notice tone="amber">{t.notSetup}</Notice>}
           {problem === "mic-blocked" && <MicHelp t={t} onRetry={startCall} onClose={() => setProblem(null)} />}
           {problem === "no-mic" && <Notice tone="red">{t.noMic}</Notice>}
           {problem === "failed" && <Notice tone="red">{t.callFailed}</Notice>}
+
+          {(facts.length > 0 || reminders.length > 0) && (
+            <MemoryBox t={t} facts={facts} reminders={reminders} onForget={forget} />
+          )}
 
           {phone && (
             <p className="text-lg text-muted">
@@ -275,6 +357,52 @@ export default function CallExperience({
           </dl>
       </section>
     </div>
+  );
+}
+
+/** What Sema remembers in this browser, and upcoming reminders. The caller can wipe it all. */
+function MemoryBox({
+  t,
+  facts,
+  reminders,
+  onForget,
+}: {
+  t: Strings;
+  facts: string[];
+  reminders: WebReminder[];
+  onForget: () => void;
+}) {
+  return (
+    <section aria-labelledby="memory-title" className="w-full max-w-md rounded-xl border border-line bg-surface px-5 py-4">
+      <h2 id="memory-title" className="flex items-center gap-2 font-bold">
+        <span aria-hidden>🧠</span>
+        {t.memoryTitle}
+      </h2>
+      {facts.length > 0 && (
+        <ul className="mt-2 list-disc pl-5 text-base text-muted">
+          {facts.map((f) => (
+            <li key={f}>{f}</li>
+          ))}
+        </ul>
+      )}
+      {reminders.length > 0 && (
+        <>
+          <h3 className="mt-3 font-bold">⏰ {t.remindersTitle}</h3>
+          <ul className="mt-1 text-base text-muted">
+            {reminders.map((r) => (
+              <li key={r.id}>
+                {new Date(r.dueAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} — {r.message}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-sm text-muted">{t.keepOpen}</p>
+        </>
+      )}
+      <p className="mt-2 text-sm text-muted">{t.memoryNote}</p>
+      <button type="button" onClick={onForget} className="mt-2 min-h-11 text-base font-bold text-clay-ink underline underline-offset-4">
+        {t.forget}
+      </button>
+    </section>
   );
 }
 
